@@ -691,15 +691,19 @@ def translate_stream(
         doc_en.move_page(page_count + id, id * 2 + 1)
     if perf:
         perf.step("bilingual_assembly")
-    if not (skip_subset_fonts or ultrafast):
+    subset_fonts = not (skip_subset_fonts or ultrafast)
+    if subset_fonts:
         doc_zh.subset_fonts(fallback=True)
-        doc_en.subset_fonts(fallback=True)
+    # Serialize mono immediately after subsetting it: on some PDFs calling
+    # subset_fonts on both docs before either write corrupts the heap and
+    # crashes inside pdf_write_document (ACCESS_VIOLATION / heap corruption).
+    s_mono = doc_zh.write(deflate=True, garbage=3, use_objstms=1)
     if perf:
         perf.step("font_subset")
-    result = (
-        doc_zh.write(deflate=True, garbage=3, use_objstms=1),
-        doc_en.write(deflate=True, garbage=3, use_objstms=1),
-    )
+    if subset_fonts:
+        doc_en.subset_fonts(fallback=True)
+    s_dual = doc_en.write(deflate=True, garbage=3, use_objstms=1)
+    result = (s_mono, s_dual)
     if perf:
         perf.step("pdf_serialize")
         if own_perf:
